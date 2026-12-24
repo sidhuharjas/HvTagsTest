@@ -1,6 +1,6 @@
 // Desktop simulator for the AprilTag dashboard: open this folder (desktop-sim) in
 // Android Studio and hit Run on DesktopSimMain, or:  ./gradlew run
-// It compiles only the two FTC-SDK-free classes from ../FtcRobotController/TeamCode plus the sim main.
+// Only the TeamCode classes that do not need the FTC SDK are compiled, plus the sim itself.
 plugins {
     java
     application
@@ -22,6 +22,9 @@ sourceSets {
                 "org/firstinspires/ftc/teamcode/DesktopSimMain.java",
                 "org/firstinspires/ftc/teamcode/AprilTagConfig.java",
                 "org/firstinspires/ftc/teamcode/AprilTagDashboardServer.java",
+                "org/firstinspires/ftc/teamcode/HiveField.java",
+                "org/firstinspires/ftc/teamcode/HiveRelocalizer.java",
+                "org/firstinspires/ftc/teamcode/RelocDemo.java",
             )
         }
     }

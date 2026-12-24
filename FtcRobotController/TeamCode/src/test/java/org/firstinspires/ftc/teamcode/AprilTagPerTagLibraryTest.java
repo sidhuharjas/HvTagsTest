@@ -6,6 +6,9 @@ import org.firstinspires.ftc.vision.apriltag.AprilTagLibrary;
 import org.firstinspires.ftc.vision.apriltag.AprilTagMetadata;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -51,6 +54,25 @@ class AprilTagPerTagLibraryTest {
         }
         assertTrue(checked >= 4,
                 "expected the game's clustered tags to be found, saw " + checked);
+    }
+
+    @Test
+    void clusterMemberIdsReportsEveryTagInACluster() {
+        // A cluster detection has no id of its own, so the dashboard reads the
+        // member ids off the metadata. Every hive cell is four tags.
+        AprilTagLibrary bioBuzz = AprilTagGameDatabase.getBioBuzzTagLibrary();
+        boolean sawRedScoring = false;
+        for (AprilTagClusterMetadata cluster : bioBuzz.getAllClusters()) {
+            List<Integer> ids = AprilTagDashboardOpMode.clusterMemberIds(cluster);
+            assertEquals(4, ids.size(), cluster.name + " should report its four tags");
+            if ("RED SCORING".equals(cluster.name)) {
+                sawRedScoring = true;
+                assertEquals(Arrays.asList(30, 31, 32, 33), ids);
+            }
+        }
+        assertTrue(sawRedScoring, "the RED SCORING cluster was not in the BioBuzz library");
+        assertTrue(AprilTagDashboardOpMode.clusterMemberIds(null).isEmpty(),
+                "a missing cluster reports no ids instead of throwing");
     }
 
     @Test

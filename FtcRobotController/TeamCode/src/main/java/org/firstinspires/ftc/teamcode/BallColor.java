@@ -1,9 +1,6 @@
 package org.firstinspires.ftc.teamcode;
 
-/**
- * Game-piece colours the ball detector looks for. Pixel thresholds live in the pipeline, not
- * here, because they depend on the field's lighting.
- */
+/** Ball colors. The thresholds are in the pipeline, since they depend on the lighting. */
 public enum BallColor {
 
     YELLOW(0xFFFFEB3B),

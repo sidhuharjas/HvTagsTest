@@ -17,7 +17,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -52,11 +51,6 @@ class LimelightBridgeTest {
         return device;
     }
 
-    private static AprilTagSingleDetection only(List<AprilTagDetection> detections) {
-        assertEquals(1, detections.size(), "exactly one detection was asked for");
-        return (AprilTagSingleDetection) detections.get(0);
-    }
-
     @Test
     void aFiducialBecomesAnSdkDetectionWithTheGeometryIntact() {
         AprilTagConfig config = new AprilTagConfig();
@@ -70,7 +64,7 @@ class LimelightBridgeTest {
         AprilTagSingleDetection left = (AprilTagSingleDetection) detections.get(0);
         assertEquals(1, left.id, "the Fiducial array is in ascending id order");
         assertEquals("R_HIVE", left.metadata.name, "tagNames renames a Limelight fiducial");
-        assertEquals(5.0, left.metadata.tagsize, 1e-9);
+        assertEquals(3.25, left.metadata.tagsize, 1e-9);
         assertEquals(DistanceUnit.INCH, left.metadata.distanceUnit);
 
         // Metres in the payload, inches everywhere downstream.
@@ -91,6 +85,30 @@ class LimelightBridgeTest {
         assertEquals(2, right.id);
         assertEquals(8.88, right.ftcPose.bearing, 0.75, "the other tag is right of the centre");
         assertEquals(left.ftcPose.range, right.ftcPose.range, 0.3, "symmetric about the axis");
+    }
+
+    @Test
+    void flipUpsideDownMirrorsAnglesAndShiftsRollBy180() {
+        // Same geometry as aFiducialBecomesAnSdkDetectionWithTheGeometryIntact, with
+        // the camera turned 180 degrees: bearing/elevation change sign, skew 0
+        // becomes roll 180, and range (a length) does not move.
+        AprilTagConfig config = new AprilTagConfig();
+        config.flipUpsideDown = true;
+
+        AprilTagSingleDetection left =
+                (AprilTagSingleDetection) LimelightBridge.toDetections(
+                        polled(twoTags()).getLatestResult(), config).get(0);
+
+        assertEquals(64.815, left.ftcPose.range, 0.3, "range is unchanged by the flip");
+        assertEquals(8.88, left.ftcPose.bearing, 0.75, "bearing mirrors: -tx becomes +tx");
+        assertEquals(3.58, left.ftcPose.elevation, 0.75, "elevation mirrors too");
+        assertEquals(3.58, left.ftcPose.pitch, 0.75, "pitch mirrors with elevation");
+        assertEquals(8.88, left.ftcPose.yaw, 0.75, "yaw mirrors with bearing");
+        assertEquals(180.0, left.ftcPose.roll, 1e-9,
+                "an upright-in-image tag is upside down to a flipped camera");
+        assertEquals(180.0, LimelightBridge.wrap180(540.0), 1e-9, "wrap handles full turns");
+        assertEquals(0.0, LimelightBridge.wrap180(360.0), 1e-9,
+                "skew 180 on a flipped camera corrects to upright roll 0");
     }
 
     @Test

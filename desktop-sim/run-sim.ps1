@@ -1,7 +1,7 @@
 # Launches the AprilTag dashboard simulator on http://localhost:8080 (no robot needed).
 #
-#   powershell -File run-sim.ps1              # synthetic animated targets
-#   powershell -File run-sim.ps1 -Webcam      # ...and opens your laptop webcam as the camera
+#   powershell -File run-sim.ps1              # a pretend robot drives around the hive
+#   powershell -File run-sim.ps1 -Webcam      # uses your laptop webcam instead
 #
 # Ctrl+C stops it. Requires the org.json jar in libs/ (downloaded automatically once).
 param([switch]$Webcam)
@@ -27,7 +27,10 @@ New-Item -ItemType Directory -Force -Path $out | Out-Null
 & $javac --release 11 -encoding UTF-8 -Xlint:-options -cp $json -d $out `
     "$team\org\firstinspires\ftc\teamcode\AprilTagConfig.java" `
     "$team\org\firstinspires\ftc\teamcode\AprilTagDashboardServer.java" `
-    (Join-Path $sim "src\main\java\org\firstinspires\ftc\teamcode\DesktopSimMain.java")
+    "$team\org\firstinspires\ftc\teamcode\HiveField.java" `
+    "$team\org\firstinspires\ftc\teamcode\HiveRelocalizer.java" `
+    (Join-Path $sim "src\main\java\org\firstinspires\ftc\teamcode\DesktopSimMain.java") `
+    (Join-Path $sim "src\main\java\org\firstinspires\ftc\teamcode\RelocDemo.java")
 if ($LASTEXITCODE -ne 0) { throw "compile failed" }
 
 if ($Webcam) {

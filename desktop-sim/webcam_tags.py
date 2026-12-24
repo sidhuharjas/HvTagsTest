@@ -389,6 +389,7 @@ def detect_frame(display, work, expand, width, height, tag_size, fov_deg):
             "kind": "single",
             "name": None,
             "id": int(marker_id),
+            "ids": [int(marker_id)],
             "meta": False,
             "percent": 100,
             "margin": 100,
@@ -477,11 +478,14 @@ def main():
                     help="shortcut for a camera index (overrides --source)")
     ap.add_argument("--probe", default="0,1,2,3",
                     help="camera indices tried in auto mode (default 0,1,2,3)")
-    ap.add_argument("--tag-size", type=float, default=5.0,
-                    help="tag side length in inches (FTC 2024+ decode tags are 5)")
+    ap.add_argument("--tag-size", type=float, default=3.25,
+                    help="tag side length in inches (hive tags are 3.25)")
     ap.add_argument("--fov", type=float, default=65.0, help="horizontal FOV, degrees")
     ap.add_argument("--ingest", default="http://127.0.0.1:8081/sim/detections")
     ap.add_argument("--mirror", action="store_true", help="flip preview horizontally")
+    ap.add_argument("--flip", action="store_true",
+                    help="rotate frames 180 deg (camera mounted upside down); "
+                         "also follows the dashboard's flip upside down toggle")
     ap.add_argument("--no-preview", action="store_true", help="no preview window")
     ap.add_argument("--no-loop", action="store_true", help="stop at end of video instead of looping")
     ap.add_argument("--stream-port", type=int, default=8090,
@@ -618,6 +622,12 @@ def main():
 
         if args.mirror:
             frame = cv2.flip(frame, 1)
+
+        # Camera mounted upside down: rotate back before detection, drawing and
+        # streaming, mirroring the robot's UpsideDownFlipProcessor. Detection
+        # itself is rotation-invariant; roll/bearing/elevation are not.
+        if args.flip or (cfg and cfg.get("flipUpsideDown")):
+            frame = cv2.rotate(frame, cv2.ROTATE_180)
 
         # ---- decimation: detect on a downscaled copy (SDK parity) ----
         dec = float((cfg or {}).get("decimation", 1) or 1)

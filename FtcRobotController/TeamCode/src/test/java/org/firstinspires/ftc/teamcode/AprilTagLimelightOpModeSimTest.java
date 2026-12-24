@@ -22,7 +22,6 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 
@@ -169,8 +168,8 @@ class AprilTagLimelightOpModeSimTest {
     private static String fetchState(int[] status) {
         HttpURLConnection conn = null;
         try {
-            conn = (HttpURLConnection) new URL("http://127.0.0.1:"
-                    + AprilTagDashboardServer.PORT + "/api/state").openConnection();
+            conn = AprilTagDashboardServer.open("http://127.0.0.1:"
+                    + AprilTagDashboardServer.PORT + "/api/state");
             conn.setConnectTimeout(500);
             conn.setReadTimeout(500);
             status[0] = conn.getResponseCode();
@@ -199,8 +198,8 @@ class AprilTagLimelightOpModeSimTest {
     private static int postConfig(String body) {
         HttpURLConnection conn = null;
         try {
-            conn = (HttpURLConnection) new URL("http://127.0.0.1:"
-                    + AprilTagDashboardServer.PORT + "/api/config").openConnection();
+            conn = AprilTagDashboardServer.open("http://127.0.0.1:"
+                    + AprilTagDashboardServer.PORT + "/api/config");
             conn.setRequestMethod("POST");
             conn.setConnectTimeout(1000);
             conn.setReadTimeout(1000);

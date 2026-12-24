@@ -5,11 +5,8 @@ import org.opencv.core.Rect;
 import java.util.Locale;
 
 /**
- * One detected ball: its colour band, its place in the camera frame, and the shape numbers the
- * pipeline filtered on.
- *
- * <p>Immutable, because the OpMode reads blobs from its loop while the camera thread builds the
- * next frame's list.
+ * One ball the pipeline found. It never changes, so the OpMode can read it while the camera thread
+ * works on the next frame.
  */
 public final class BallBlob {
 

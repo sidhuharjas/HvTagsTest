@@ -42,6 +42,7 @@ Everything lives in the [docs](https://hivevision.dev/hivetags/setup/).
 
 - **New here?** Clone the repo, open `FtcRobotController/` in Android Studio and run the **AprilTag Dashboard** OpMode. Setup covers [Limelight](https://hivevision.dev/hivetags/setup/#limelight-3a) and [webcam](https://hivevision.dev/hivetags/setup/#usb-webcam).
 - **Example OpModes:** [Dashboard](FtcRobotController/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/AprilTagDashboardOpMode.java) · [Telemetry only](FtcRobotController/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/AprilTagTelemetryOpMode.java)
+- **Relocalize:** correct your odometry from the hive tags [while driving](https://hivevision.dev/hivetags/use-in-code/#relocalize-while-driving).
 - **No robot?** Run the [desktop simulator](desktop-sim/run-sim.ps1) from your laptop.
 - **Stuck?** See [troubleshooting](https://hivevision.dev/hivetags/troubleshooting/).
 

@@ -1,15 +1,8 @@
 package org.firstinspires.ftc.teamcode;
 
-import com.qualcomm.robotcore.hardware.HardwareMap;
-
 import org.firstinspires.ftc.robotcore.external.Telemetry;
-import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
-import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
-import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
-import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
 import org.firstinspires.ftc.robotcore.external.navigation.Position;
 import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
-import org.firstinspires.ftc.vision.VisionPortal;
 import org.firstinspires.ftc.vision.apriltag.AprilTagDetection;
 import org.firstinspires.ftc.vision.apriltag.AprilTagProcessor;
 import org.firstinspires.ftc.vision.apriltag.AprilTagSingleDetection;
@@ -17,87 +10,71 @@ import org.firstinspires.ftc.vision.apriltag.AprilTagSingleDetection;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * What the webcam sees. It uses the processor {@link AprilTagDashboardOpMode} is already running
+ * and does not open a camera of its own.
+ */
 public class TeamWebcam {
-    private Position cameraPose = new Position(WebcamConstants.DISTANCE_UNIT, WebcamConstants.X, WebcamConstants.Y, WebcamConstants.Z, WebcamConstants.ACQUISITION_TIME);
-    private YawPitchRollAngles cameraAngles = new YawPitchRollAngles(WebcamConstants.ANGLE_UNIT, WebcamConstants.YAW, WebcamConstants.PITCH, WebcamConstants.ROLL, WebcamConstants.ACQUISITION_TIME);
     private AprilTagProcessor aprilTagProcessor;
-    private VisionPortal visionPortal;
     private Telemetry telemetry;
     private List<AprilTagDetection> detectedTags = new ArrayList<>();
 
-
-    /**
-     * Method to instantiate Webcam - please use in init() of teleop and auto
-     * @param hwMap - HardwareMap only accessabile in Teleop pass in to get Webcam configured in code
-     */
-    public void init(HardwareMap hwMap, Telemetry telemetry) {
-        if (visionPortal != null)
-            return;
-
-        aprilTagProcessor = new AprilTagProcessor.Builder()
-                .setDrawTagID(true)
-                .setDrawTagOutline(true)
-                .setDrawAxes(true)
-                .setCameraPose(cameraPose, cameraAngles)
-                // Comment this out if you want to see all april tags
-                .setTagFamily(AprilTagProcessor.TagFamily.TAG_36h11)
-                .setDrawCubeProjection(true)
-                // Change this as needed
-                .setOutputUnits(DistanceUnit.INCH, AngleUnit.DEGREES)
-                .build();
-
-        VisionPortal.Builder builder = new VisionPortal.Builder();
-
-        builder.setCamera(hwMap.get(WebcamName.class, WebcamConstants.CAMERA_NAME));
-        builder.setCameraResolution(WebcamConstants.CAMERA_RESOLUTION);
-        builder.setStreamFormat(WebcamConstants.STREAM_FORMAT);
-        builder.addProcessor(aprilTagProcessor);
-
-        visionPortal = builder.build();
+    /** Camera position on the robot, in {@link WebcamConstants} units. */
+    public static Position cameraPosition() {
+        return new Position(
+                WebcamConstants.DISTANCE_UNIT,
+                WebcamConstants.X,
+                WebcamConstants.Y,
+                WebcamConstants.Z,
+                WebcamConstants.ACQUISITION_TIME
+        );
     }
 
+    /** Camera aim on the robot, from {@link WebcamConstants}. */
+    public static YawPitchRollAngles cameraAngles() {
+        return new YawPitchRollAngles(
+                WebcamConstants.ANGLE_UNIT,
+                WebcamConstants.YAW,
+                WebcamConstants.PITCH,
+                WebcamConstants.ROLL,
+                WebcamConstants.ACQUISITION_TIME
+        );
+    }
+
+    /** Call again whenever the processor is rebuilt. */
+    public void bind(AprilTagProcessor processor, Telemetry telemetry) {
+        this.aprilTagProcessor = processor;
+        this.telemetry = telemetry;
+        this.detectedTags = new ArrayList<>();
+    }
+
+    public AprilTagProcessor processor() {
+        return aprilTagProcessor;
+    }
+
+    /** Call every loop. */
     public void update() {
-        if (aprilTagProcessor != null) {
-            List<AprilTagDetection> fresh = aprilTagProcessor.getDetections();
-            this.detectedTags = fresh == null ? new ArrayList<>() : new ArrayList<>(fresh);
+        if (aprilTagProcessor == null) {
+            this.detectedTags = new ArrayList<>();
+            return;
         }
+        List<AprilTagDetection> fresh = aprilTagProcessor.getDetections();
+        this.detectedTags = fresh == null ? new ArrayList<>() : new ArrayList<>(fresh);
+    }
+
+    /** Last frame's detections. Never null. */
+    public List<AprilTagDetection> getDetections() {
+        return detectedTags;
     }
 
     public boolean canSeeTag() {
-        if (aprilTagProcessor == null) {
-            return false;
-        }
-        List<AprilTagDetection> detections = aprilTagProcessor.getDetections();
-        return detections != null && !detections.isEmpty();
-    }
-
-    private Pose2D getRelocalizationPosition() {
-        if (detectedTags == null || detectedTags.isEmpty()) {
-            return null;
-        }
-        for (AprilTagDetection detection : detectedTags) {
-            if (detection == null || detection.robotPose == null) {
-                continue;
-            }
-            Position pos = detection.robotPose.getPosition();
-            YawPitchRollAngles orientation = detection.robotPose.getOrientation();
-            if (pos == null || orientation == null) {
-                continue;
-            }
-            return new Pose2D(
-                    DistanceUnit.INCH,
-                    pos.x,
-                    pos.y,
-                    AngleUnit.DEGREES,
-                    orientation.getYaw(AngleUnit.DEGREES)
-            );
-        }
-        return null;
+        return !detectedTags.isEmpty();
     }
 
     public void debug(AprilTagDetection detection) {
-        if (detection == null)
+        if (detection == null || telemetry == null) {
             return;
+        }
         if (detection instanceof AprilTagSingleDetection) {
             AprilTagSingleDetection det = (AprilTagSingleDetection) detection;
             if (det.ftcPose != null) {
@@ -125,13 +102,10 @@ public class TeamWebcam {
         }
     }
 
-    /**
-     * Run this method in the stop of the OpMode
-     */
+    /** Only lets go of the processor. The OpMode closes the portal. */
     public void stop() {
-        if (visionPortal != null) {
-            visionPortal.close();
-            visionPortal = null;
-        }
+        aprilTagProcessor = null;
+        detectedTags = new ArrayList<>();
+        telemetry = null;
     }
 }

@@ -9,7 +9,6 @@ import org.firstinspires.ftc.vision.VisionProcessor;
 import org.opencv.core.Mat;
 import org.opencv.core.MatOfPoint;
 import org.opencv.core.Rect;
-import org.opencv.core.Scalar;
 import org.opencv.imgproc.Imgproc;
 
 import java.util.ArrayList;
@@ -18,13 +17,10 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Shared plumbing for a colour-blob ball detector. A subclass only says which colour bands to
- * look for: {@link #findBlobs} receives a plain RGB copy of each frame and appends the balls it
- * finds. This class handles the RGBA-to-RGB conversion, the newest-result list the OpMode reads,
- * and the boxes drawn on the Driver Station preview.
+ * Base for a color blob ball detector. {@link #findBlobs} looks for the balls, this class does the
+ * rest: color conversion, handing the list to the OpMode, and drawing the boxes.
  *
- * <p>It is a {@link VisionProcessor}, so it is added to the portal like an AprilTag processor
- * and can run beside one.
+ * <p>Add it to the portal like an AprilTag processor. Both can run at once.
  */
 public abstract class BallBlobPipeline implements VisionProcessor {
 
@@ -35,7 +31,7 @@ public abstract class BallBlobPipeline implements VisionProcessor {
     private final Paint textPaint = new Paint();
     private final RectF box = new RectF();
 
-    /** Swapped whole, never edited in place: the loop thread reads it while the camera writes. */
+    /** Replaced, never edited, since two threads use it. */
     private volatile List<BallBlob> balls = Collections.emptyList();
     private volatile String lastError = "";
 
@@ -67,7 +63,6 @@ public abstract class BallBlobPipeline implements VisionProcessor {
 
     @Override
     public void init(int width, int height, CameraCalibration calibration) {
-        // Masks are built per frame, so nothing depends on the frame size the portal picked.
     }
 
     @Override
@@ -77,7 +72,7 @@ public abstract class BallBlobPipeline implements VisionProcessor {
         }
         List<BallBlob> found = new ArrayList<>();
         try {
-            // VisionPortal hands processors an RGBA frame; thresholding wants three channels.
+            // Frames arrive as RGBA.
             if (frame.channels() == 4) {
                 Imgproc.cvtColor(frame, rgb, Imgproc.COLOR_RGBA2RGB);
             } else {
@@ -88,25 +83,20 @@ public abstract class BallBlobPipeline implements VisionProcessor {
             balls = Collections.unmodifiableList(found);
             lastError = "";
         } catch (Throwable e) {
-            // Keep the last good list on a vision fault rather than ending the run.
+            // Keep the last good list.
             lastError = "vision: " + e;
         }
         return null;
     }
 
-    /**
-     * Finds the balls in one RGB frame. Called on the camera thread; {@code input} is reused between
-     * frames, so do not keep the Mat.
-     */
+    /** Finds the balls in one frame. The Mat is reused, so do not hold on to it. */
     protected abstract void findBlobs(Mat input, List<BallBlob> out);
 
     /**
-     * Turns a single-channel mask into blobs within the given limits. Fill is a fraction of the
-     * bounding box (0..1) and aspect is width/height, so a range like 0.6..1.6 tolerates a ball
-     * turning as it rolls.
+     * Turns a mask into blobs within the limits. Fill is the share of the bounding box (0 to 1)
+     * and aspect is width over height.
      *
-     * <p>Takes ownership of {@code mask} and releases it: a per-frame Mat that is never released
-     * leaks native memory for the whole match.
+     * <p>Releases {@code mask}, or it would leak memory every frame.
      */
     protected void blobsFromMask(Mat mask, BallColor color,
                                  double minArea, double maxArea,

@@ -16,18 +16,12 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
 /**
- * Desktop "robot simulator" for the AprilTag dashboard - runs on the pit laptop, no robot
- * needed. Serves the exact same dashboard page on localhost:8080 that the robot OpMode
- * serves, so you can learn the UI and tune targeting rules before you deploy.
+ * Runs the dashboard on a laptop, no robot needed. The page is the same one the robot serves.
  *
- * Detection sources (checked in this order):
- *   1. Live webcam - run webcam_tags.py (your laptop camera becomes the robot camera and
- *      prints/detects real AprilTags, tag36h11 family); detections arrive on :8081.
- *   2. Synthetic - animated fake BIOBUZZ-style clusters (RED/BLUE, upright and upside-down)
- *      so the dashboard is never empty.
+ * <p>With webcam_tags.py running it uses your webcam. Otherwise {@link RelocDemo} drives a pretend
+ * robot around the hive.
  *
- * Run from Android Studio (desktop-sim module, Run button) or:
- *   powershell -File desktop-sim/run-sim.ps1
+ * <p>Start it from Android Studio, or with {@code powershell -File desktop-sim/run-sim.ps1}.
  */
 public class DesktopSimMain {
 
@@ -35,6 +29,7 @@ public class DesktopSimMain {
     public static final int INGEST_PORT = 8081;
 
     private static final AprilTagConfig config = new AprilTagConfig();
+    private static final RelocDemo reloc = new RelocDemo();
     private static volatile String ingestPayload;
     private static volatile long ingestAtMs;
     private static volatile String latestState = "{}";
@@ -42,6 +37,7 @@ public class DesktopSimMain {
 
     public static void main(String[] args) throws Exception {
         startIngestServer();
+        startRelocKeys();
         AprilTagDashboardServer server = new AprilTagDashboardServer(new AprilTagDashboardServer.Backend() {
             @Override
             public String snapshotJson() {
@@ -50,6 +46,18 @@ public class DesktopSimMain {
 
             @Override
             public void applyConfig(String jsonBody) {
+                if (jsonBody != null && jsonBody.contains("relocDrag")) {
+                    try {
+                        JSONObject o = new JSONObject(jsonBody);
+                        if (o.has("relocDrag")) {
+                            JSONArray p = o.getJSONArray("relocDrag");
+                            reloc.dragTo(p.getDouble(0), p.getDouble(1));
+                        }
+                    } catch (Exception ignored) {
+                        // a half sent drag, the next one is on its way
+                    }
+                    return;
+                }
                 config.applyJson(jsonBody);
             }
         });
@@ -58,6 +66,7 @@ public class DesktopSimMain {
         System.out.println("  dashboard:  http://localhost:" + server.port());
         System.out.println("  ingest:     http://localhost:" + INGEST_PORT + "/sim/detections");
         System.out.println("  webcam:     python desktop-sim/webcam_tags.py   (laptop camera = robot camera)");
+        System.out.println("  reloc:      w a s d bump, q e twist, r restart, p random bumps, c re-measure height");
         System.out.println("  stopping:   Ctrl+C");
 
         long last = System.nanoTime();
@@ -71,6 +80,25 @@ public class DesktopSimMain {
                 Thread.sleep(sleep);
             }
         }
+    }
+
+    /* ---------------- relocalizer keys ---------------- */
+
+    /** Keys from the Run console. Android Studio only sends them after you click the console. */
+    private static void startRelocKeys() {
+        Thread keys = new Thread(() -> {
+            try {
+                java.io.InputStream in = System.in;
+                int c;
+                while ((c = in.read()) != -1) {
+                    reloc.key((char) c);
+                }
+            } catch (IOException ignored) {
+                // no console, no keys
+            }
+        }, "reloc-keys");
+        keys.setDaemon(true);
+        keys.start();
     }
 
     /* ---------------- webcam ingest (:8081) ---------------- */
@@ -95,8 +123,7 @@ public class DesktopSimMain {
                 }
             }
         });
-        // The webcam script polls this so dashboard sliders (exposure/gain/decimation/
-        // resolution) reach the actual camera instead of being robot-only controls.
+        // webcam_tags.py reads this so the sliders reach the real camera.
         ingest.createContext("/sim/config", new HttpHandler() {
             @Override
             public void handle(HttpExchange exchange) throws IOException {
@@ -127,16 +154,18 @@ public class DesktopSimMain {
         AprilTagConfig.field(sb, "fps", 30.0, 1).append(',');
         AprilTagConfig.field(sb, "loopMs", loopMs, 1).append(',');
         AprilTagConfig.field(sb, "ip", "localhost").append(',');
-        // webcam_tags.py serves the annotated preview on its own port; on the robot the
-        // OpMode serves /stream.mjpg from its dashboard port instead.
+        // webcam_tags.py has its own video server.
         AprilTagConfig.field(sb, "streamUrl", "http://localhost:8090/stream.mjpg").append(',');
         AprilTagConfig.field(sb, "expMinUs", 5000.0).append(',');
         AprilTagConfig.field(sb, "expMaxUs", 1000000.0).append(',');
         AprilTagConfig.field(sb, "gainMin", 0.0).append(',');
         AprilTagConfig.field(sb, "gainMax", 255.0).append(',');
         sb.append("\"config\":").append(config.toJson()).append(',');
-
-        JSONArray dets = webcamLive ? parseIngest() : syntheticDetections();
+        JSONArray dets = webcamLive ? parseIngest() : reloc.drive();
+        if (webcamLive) {
+            reloc.webcam(dets, ingestAtMs);
+        }
+        sb.append("\"reloc\":").append(reloc.stateJson()).append(',');
         JSONArray shown = new JSONArray();
         JSONObject target = null;
         JSONObject nearest = null;
@@ -148,18 +177,13 @@ public class DesktopSimMain {
             boolean scorable = isScorable(d);
             d.put("scorable", scorable);
 
-            // The hive readout tracks the nearest cell by ANY means, scorable or not: a cell
-            // that has tipped is precisely the one whose tags go unscorable, so filtering it
-            // out here would hide the case we care about.
+            // The nearest cell counts even if it is not scorable, since a tipped one never is.
             double rangeNow = d.optDouble("range", Double.MAX_VALUE);
             if (rangeNow < nearestRange) {
                 nearestRange = rangeNow;
                 nearest = d;
             }
 
-            if (!scorable && !config.showUnscorable) {
-                continue;
-            }
             shown.put(d);
             if (scorable && rangeNow < bestRange) {
                 bestRange = rangeNow;
@@ -170,8 +194,6 @@ public class DesktopSimMain {
         sb.append("\"target\":").append(target == null ? "null" : target.toString()).append(',');
         AprilTagConfig.field(sb, "targetWhy",
                 target == null ? noTargetWhy(dets, nearest) : "").append(',');
-        // BIOBUZZ hive-cell tip check: the cluster rides the underside of the cell, so its
-        // pitch tracks the cell. Compare against the calibrated upright baseline.
         double hivePitch = Double.NaN;
         boolean isTipped = false;
         if (nearest != null) {
@@ -192,10 +214,7 @@ public class DesktopSimMain {
         return sb.toString();
     }
 
-    /**
-     * The dashboard's "why is there no target" line, worded exactly as AprilTagTargeting's, so
-     * the simulator explains itself the same way the robot does.
-     */
+    /** Same wording as AprilTagTargeting. */
     private static String noTargetWhy(JSONArray dets, JSONObject nearest) {
         if (dets == null || dets.length() == 0 || nearest == null) {
             return "no tags in view";
@@ -237,7 +256,7 @@ public class DesktopSimMain {
                 + (hint == 'R' ? "red" : "blue");
     }
 
-    /** Same two rules as AprilTagTargeting, applied to the sim's simple JSON detections. */
+    /** Same rules as AprilTagTargeting. */
     private static boolean isScorable(JSONObject d) {
         double roll = d.optDouble("roll", 0);
         if (Math.abs(roll) > config.maxRollDeg) {
@@ -253,7 +272,7 @@ public class DesktopSimMain {
             }
             return allianceOk(name);
         }
-        return margin >= config.minDecisionMargin;
+        return margin >= config.minDecisionMargin && allianceOk(name);
     }
 
     private static boolean allianceOk(String name) {
@@ -274,81 +293,6 @@ public class DesktopSimMain {
         } catch (Exception e) {
             return new JSONArray();
         }
-    }
-
-    /**
-     * Animated fake BIOBUZZ field: an upright scorable RED cluster drifting past, an
-     * upside-down one (roll ~155), a BLUE cluster (wrong alliance), and a stray single tag.
-     */
-    private static JSONArray syntheticDetections() {
-        double t = System.currentTimeMillis() / 1000.0;
-        JSONArray a = new JSONArray();
-
-        a.put(cluster("RED AUDIENCE", 100,
-                -20 + 35 * Math.sin(t / 4.0),           // bearing sweeps left/right
-                30 + 12 * Math.sin(t / 6.0),           // range breathes
-                8 * Math.sin(t / 5.0),                 // elevation drifts
-                12 * Math.sin(t / 3.0)));              // roll stays upright -> scorable
-
-        a.put(cluster("RED SCORING", 50,
-                35 + 10 * Math.sin(t / 7.0),
-                55 + 15 * Math.cos(t / 5.0),
-                -12 + 6 * Math.cos(t / 4.0),
-                155 + 8 * Math.sin(t / 8.0)));         // upside down -> unscorable
-
-        a.put(cluster("BLUE AUDIENCE", 100,
-                -40 + 8 * Math.sin(t / 5.5),
-                42 + 10 * Math.cos(t / 6.5),
-                5 * Math.sin(t / 4.5),
-                -15 + 10 * Math.sin(t / 4.0)));        // upright but wrong alliance
-
-        if (Math.sin(t / 2.5) > 0.2) {                 // pops in and out
-            JSONObject single = new JSONObject();
-            single.put("kind", "single");
-            single.put("name", JSONObject.NULL);
-            single.put("id", 4);
-            single.put("meta", false);
-            single.put("percent", 100);
-            single.put("margin", 70 + 25 * Math.sin(t));
-            single.put("hamming", 0);
-            poseInto(single, 15 * Math.sin(t / 3.5), 18 + 5 * Math.sin(t / 2.0),
-                    3 * Math.sin(t / 4.0), 5 * Math.sin(t / 2.2));
-            a.put(single);
-        }
-        return a;
-    }
-
-    private static JSONObject cluster(String name, int percent, double bearingDeg,
-                                      double rangeIn, double elevDeg, double rollDeg) {
-        JSONObject d = new JSONObject();
-        d.put("kind", "cluster");
-        d.put("name", name);
-        d.put("id", -1);
-        d.put("meta", true);
-        d.put("percent", percent);
-        d.put("margin", 100);
-        d.put("hamming", 0);
-        poseInto(d, bearingDeg, rangeIn, elevDeg, rollDeg);
-        return d;
-    }
-
-    private static void poseInto(JSONObject d, double bearingDeg, double rangeIn,
-                                 double elevDeg, double rollDeg) {
-        double br = Math.toRadians(bearingDeg);
-        double el = Math.toRadians(elevDeg);
-        d.put("bearing", round1(bearingDeg));
-        d.put("elevation", round1(elevDeg));
-        d.put("range", round1(rangeIn));
-        d.put("x", round1(rangeIn * Math.sin(br)));
-        d.put("y", round1(rangeIn * Math.sin(el)));
-        d.put("z", round1(rangeIn * Math.cos(br) * Math.cos(el)));
-        d.put("pitch", round1(-elevDeg));
-        d.put("roll", round1(rollDeg));
-        d.put("yaw", round1(bearingDeg));
-    }
-
-    private static double round1(double v) {
-        return Math.round(v * 10.0) / 10.0;
     }
 
     private static String readBody(InputStream in) throws IOException {

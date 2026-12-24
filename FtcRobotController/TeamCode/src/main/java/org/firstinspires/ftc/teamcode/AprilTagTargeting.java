@@ -8,12 +8,10 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Scorability rules for hive cell targets, from the FTC AprilTag Clusters tech tip. A cluster
- * is scorable when its name matches the selected alliance (R or B prefix, ANY accepts both)
- * and its roll is within {@code maxRollDeg}, which keeps upside-down cells out.
+ * Decides which hive cells can be scored in, following the FTC AprilTag Clusters tech tip: the
+ * right alliance, and not upside down (roll within {@code maxRollDeg}).
  *
- * <p>The cluster percentage and decision margin filters are off by default. Cluster detections
- * always carry metadata; single detections do not when the library has no entry for the id.
+ * <p>The cluster percent and decision margin filters are off by default.
  */
 public class AprilTagTargeting {
 
@@ -37,7 +35,6 @@ public class AprilTagTargeting {
             if (cluster.percentClusterFound < config.minClusterPercent) {
                 return false;
             }
-            // Cluster detections always have metadata, so the alliance check always applies.
             return allianceOk(cluster.metadata.name, config.alliance);
         }
 
@@ -46,7 +43,7 @@ public class AprilTagTargeting {
             if (single.decisionMargin < config.minDecisionMargin) {
                 return false;
             }
-            // Unknown ids have null metadata, so there is no alliance to reject on.
+            // Unknown ids have no name, so there is no alliance to reject.
             if (single.metadata != null && !allianceOk(single.metadata.name, config.alliance)) {
                 return false;
             }
@@ -82,10 +79,7 @@ public class AprilTagTargeting {
         return best;
     }
 
-    /**
-     * Explains the closest detection, since that is the one a driver is watching. "No tags in view"
-     * would be wrong when the alliance filter is hiding a visible tag.
-     */
+    /** Says why nothing is a target, going by the closest tag. */
     public static String noTargetReason(List<AprilTagDetection> detections, AprilTagConfig config) {
         if (detections == null || detections.isEmpty()) {
             return "no tags in view";

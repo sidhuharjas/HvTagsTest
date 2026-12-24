@@ -139,6 +139,7 @@ class AprilTagTargetingTest {
     @Test
     void bestTargetIsTheNearestScorableAndNothingElse() {
         AprilTagConfig config = new AprilTagConfig();
+        config.applyJson("{\"alliance\":\"RED\"}"); // explicit: defaults are ANY now
 
         AprilTagDetection farScorable = single(1, "R_HIVE", 95f, 0.0, 45.0);
         AprilTagDetection nearWrongAlliance = single(2, "B_HIVE", 95f, 0.0, 18.0);
@@ -159,6 +160,7 @@ class AprilTagTargetingTest {
     @Test
     void theNoTargetReasonNamesTheRuleThatRejectedTheClosestTag() {
         AprilTagConfig config = new AprilTagConfig();
+        config.applyJson("{\"alliance\":\"RED\"}"); // explicit: defaults are ANY now
 
         assertEquals("no tags in view",
                 AprilTagTargeting.noTargetReason(Collections.emptyList(), config));
